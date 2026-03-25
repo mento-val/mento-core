@@ -16,7 +16,7 @@ jobs:
     name: Get Echidna test names
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Generate matrix with all test names from the test/echidna directory
         id: set-matrix
         run: |
@@ -33,12 +33,12 @@ jobs:
       matrix:
         contract: ${{ fromJson(needs.get_echidna_test_names.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
       - name: "Install Node.js"
-        uses: "actions/setup-node@v3"
+        uses: "actions/setup-node@v4"
         with:
           cache: "yarn"
           node-version: "20"
