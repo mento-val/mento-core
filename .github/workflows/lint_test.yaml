@@ -59,3 +59,74 @@ jobs:
       - name: Add test summary
         run: |
           echo "## Tests" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Passed" >> $GITHUB_STEP_SUMMARY
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v3
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.3.5
+
+      - name: Install Node.js
+        uses: actions/setup-node@v3
+        with:
+          cache: yarn
+          node-version: "20"
+
+      - name: Install the Node.js dependencies
+        run: yarn install --immutable
+
+      - name: Run forge coverage
+        env:
+          FOUNDRY_PROFILE: coverage
+        run: |
+          forge coverage --no-match-coverage "(test|script)" 2>&1 | tee coverage_output.txt
+          cat coverage_output.txt
+
+      - name: Enforce coverage threshold
+        run: |
+          # Minimum line coverage threshold (percentage). Update this value after
+          # reviewing the baseline from the first successful CI coverage run.
+          THRESHOLD=50
+
+          # Extract the line coverage % from the Totals row in the coverage table.
+          # forge coverage prints a markdown table; the Totals row looks like:
+          #   | Totals | 72.34% (123/170) | ...
+          COVERAGE=$(grep -m1 "| Totals" coverage_output.txt \
+            | awk -F'|' '{print $3}' \
+            | grep -oP '[0-9]+(\.[0-9]+)?' \
+            | head -1)
+
+          if [ -z "$COVERAGE" ]; then
+            echo "❌ Could not parse coverage output"
+            exit 1
+          fi
+
+          echo "Line coverage: ${COVERAGE}%"
+          echo "Threshold:     ${THRESHOLD}%"
+
+          if awk "BEGIN {exit !($COVERAGE < $THRESHOLD)}"; then
+            echo "❌ Coverage ${COVERAGE}% is below the minimum threshold of ${THRESHOLD}%"
+            echo "   Update the threshold in lint_test.yaml once you have raised coverage."
+            exit 1
+          fi
+
+          echo "✅ Coverage ${COVERAGE}% meets the minimum threshold of ${THRESHOLD}%"
+
+      - name: Add coverage summary
+        if: always()
+        run: |
+          COVERAGE=$(grep -m1 "| Totals" coverage_output.txt \
+            | awk -F'|' '{print $3}' \
+            | grep -oP '[0-9]+(\.[0-9]+)?' \
+            | head -1 || echo "N/A")
+          echo "## Coverage" >> $GITHUB_STEP_SUMMARY
+          echo "Line coverage: **${COVERAGE}%** (threshold: 50%)" >> $GITHUB_STEP_SUMMARY
